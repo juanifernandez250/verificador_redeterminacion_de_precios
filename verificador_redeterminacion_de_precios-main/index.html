@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificador de redeterminación de precios</title>
+<meta name="description" content="Verificación previa de planillas de redeterminación de precios (Decreto 691/16). El procesamiento se realiza en el navegador.">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="./" class="marca">Verificador de redeterminación de precios</a>
+  <nav><a href="#ayuda">Alcance de la verificación</a></nav>
+</header>
+<main>
+  <section id="vista-inicio">
+    <h1>Verificación previa de la planilla de redeterminación</h1>
+    <p class="subtitulo">Cargue el archivo Excel de la redeterminación. Se verifican los índices contra el INDEC Informa, la
+      variación de referencia, el análisis de precios y la planilla de costos, y se informan las celdas que requieren corrección.
+      <b>El procesamiento se realiza en el navegador: el archivo no se transmite ni se almacena en ningún servidor.</b></p>
+
+    <div class="contador" id="contador" hidden>
+      <div class="contador-titulo" id="contador-titulo">Planillas verificadas</div>
+      <div class="contador-cifras">
+        <div class="cifra"><b id="c-total">0</b><span>Total</span></div>
+        <div class="cifra cifra-ok"><b id="c-ok">0</b><span>Sin observaciones</span></div>
+        <div class="cifra cifra-error"><b id="c-errores">0</b><span>Con errores</span></div>
+        <div class="cifra cifra-aviso"><b id="c-avisos">0</b><span>Con avisos</span></div>
+      </div>
+      <div class="contador-nota" id="contador-nota"></div>
+    </div>
+
+    <div class="tarjeta">
+      <form id="form-excel">
+        <label>Archivo de la redeterminación (.xlsx, .xls)</label>
+        <input type="file" name="excel" accept=".xlsx,.xlsm,.xls" multiple required>
+        <p class="campo-ayuda" style="margin-top:6px">Puede seleccionar <b>varios archivos</b> (uno por redeterminación) o un
+          <b>archivo unificado</b> con varias redeterminaciones (R1, R2, R3…). Si se cargan dos consecutivas, la posterior se
+          verifica contra la anterior.</p>
+        <label style="margin-top:12px">Anticipo financiero: congela a partir de (mes y año, opcional)</label>
+        <input type="month" name="congela" style="max-width:220px">
+        <p class="campo-ayuda" style="margin-top:6px">Si se indica, se verifica con ese mes. Si no, se toma el que figure en la
+          hoja AF del Excel. Si no figura en ninguno de los dos, la obra se verifica <b>sin anticipo financiero</b>.</p>
+        <details class="desplegable" style="margin-top:12px">
+          <summary>Redeterminación anterior aprobada (a partir de la R2, si se presenta en archivo separado)</summary>
+          <p class="campo-ayuda" style="margin-top:8px">Permite verificar que los precios de partida de la planilla de costos y
+            <b>todos</b> los análisis de precios coincidan con los de la redeterminación anterior aprobada. Sin este archivo, ese
+            control no se realiza (salvo en un archivo unificado, donde la anterior se toma del mismo archivo).</p>
+          <input type="file" name="anterior" accept=".xlsx,.xlsm,.xls">
+        </details>
+        <div style="margin-top:16px"><button type="submit" id="btn-controlar">Verificar</button></div>
+      </form>
+    </div>
+
+    <div id="paso-seleccion" class="tarjeta" hidden>
+      <h3 style="margin-top:0">Redeterminaciones a verificar</h3>
+      <p class="campo-ayuda">Por defecto se verifica la última de cada archivo. Al marcar varias, cada una se verifica
+        por separado y tiene su propio informe.</p>
+      <div id="lista-seleccion"></div>
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap">
+        <button type="button" onclick="confirmarSeleccion()">Verificar</button>
+        <button type="button" class="secundario" onclick="marcarTodas(true)">Marcar todas</button>
+        <button type="button" class="secundario" onclick="marcarTodas(false)">Solo la última</button>
+      </div>
+    </div>
+
+    <div id="paso-boletines" class="tarjeta" hidden>
+      <h3 style="margin-top:0">Boletines del INDEC faltantes</h3>
+      <p>La planilla utiliza índices de los siguientes meses, que no están disponibles:</p>
+      <ul id="lista-faltan"></ul>
+      <p class="campo-ayuda">Descargue el PDF del INDEC Informa desde el sitio del INDEC y cárguelo aquí (admite varios a la
+        vez). Queda guardado en este navegador. Si se omite, esos meses no se comparan con los índices oficiales.</p>
+      <input type="file" id="pdfs" accept=".pdf" multiple>
+      <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap">
+        <button type="button" onclick="subirBoletinesYControlar()">Cargar boletines y verificar</button>
+        <button type="button" class="secundario" onclick="analizar()">Verificar sin esos meses</button>
+      </div>
+    </div>
+
+    <div id="progreso"></div>
+
+    <div class="tarjeta control-ayuda" id="ayuda">
+      <b>Alcance de la verificación</b>
+      <ul>
+        <li><b>Ítems INDEC:</b> cada código de la hoja de índices contra el valor publicado por el INDEC para ese mes.</li>
+        <li><b>VAR:</b> los índices de la variación de referencia.</li>
+        <li><b>Análisis de precios:</b> índices de cada insumo, coeficientes y precios actualizados.</li>
+        <li><b>Anticipo financiero:</b> A0 aplicado según el mes de congelamiento (Decreto 691/16).</li>
+        <li><b>Planilla de costos:</b> precio de cada ítem contra su análisis, parciales, subtotales, gastos, beneficio e impuestos.</li>
+        <li><b>Redeterminación anterior</b> (archivo separado o incluida en el archivo unificado): los precios de partida de la planilla de costos y todos los
+          análisis de precios tienen que ser los mismos que los de la redeterminación anterior aprobada.</li>
+      </ul>
+      <p class="campo-ayuda" style="margin:0" id="info-boletines">Cargando la lista de boletines…</p>
+      <details class="desplegable" style="margin-top:10px" id="det-mis-boletines" hidden>
+        <summary>Boletines cargados en este navegador</summary>
+        <div id="mis-boletines" style="margin-top:8px"></div>
+      </details>
+    </div>
+  </section>
+
+  <section id="vista-resultado" hidden></section>
+</main>
+<footer>Herramienta de verificación previa. Los resultados son orientativos y no sustituyen la revisión formal de la redeterminación. Procesamiento local: el archivo no se transmite.</footer>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
